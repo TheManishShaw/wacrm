@@ -82,6 +82,8 @@ export interface SendMessageParams {
   filename?: string | null;
   templateName?: string | null;
   templateLanguage?: string | null;
+  /** Fail closed unless the resolved template row is Meta-APPROVED. */
+  requireApprovedTemplate?: boolean;
   /** Legacy positional body params (only used if messageParams.body unset). */
   templateParams?: string[];
   /** Structured template params (header/body/buttons). */
@@ -341,6 +343,22 @@ export async function sendMessageToConversation(
     }
     templateRow = resolved.row;
     sendLanguage = resolved.language;
+    if (
+      params.requireApprovedTemplate &&
+      String(templateRow?.status ?? '').toUpperCase() !== 'APPROVED'
+    ) {
+      throw new SendMessageError(
+        'template_not_approved',
+        `Template "${templateName}" is not APPROVED in WaCRM (status: ${templateRow?.status ?? 'not synced'}). Sync templates from Meta and retry; nothing was sent.`,
+        422
+      );
+    }
+  } else if (params.requireApprovedTemplate && messageType === 'template') {
+    throw new SendMessageError(
+      'template_not_approved',
+      'An approved template is required for this send; nothing was sent.',
+      422
+    );
   }
 
   const attempt = async (phone: string): Promise<string> => {

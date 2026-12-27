@@ -121,8 +121,23 @@ describe('resolveTemplateRow', () => {
       'en_US'
     );
     expect(resolved.row?.language).toBe('en');
-    // Caller pinned a language — that is what Meta is sent.
-    expect(resolved.language).toBe('en_US');
+    // Send the row's language: Meta rejects 'en_US' for an 'en' template
+    // as a missing translation (#132001).
+    expect(resolved.language).toBe('en');
+  });
+
+  it('prefers an APPROVED en row over a REJECTED en_US duplicate', async () => {
+    const resolved = await resolveTemplateRow(
+      dbReturning([
+        row({ id: 'rejected', language: 'en_US', status: 'REJECTED' }),
+        row({ id: 'approved', language: 'en', status: 'APPROVED' }),
+      ]),
+      'acct-1',
+      'order_update',
+      'en_US'
+    );
+    expect(resolved.row?.id).toBe('approved');
+    expect(resolved.language).toBe('en');
   });
 
   it("resolves a bare 'en' row when the caller omits the language, and sends 'en'", async () => {

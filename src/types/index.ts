@@ -341,7 +341,11 @@ export type TemplateButton =
   | { type: 'QUICK_REPLY'; text: string }
   | { type: 'URL'; text: string; url: string; example?: string }
   | { type: 'PHONE_NUMBER'; text: string; phone_number: string }
-  | { type: 'COPY_CODE'; text: string; example: string };
+  | { type: 'COPY_CODE'; text: string; example: string }
+  // Authentication-template OTP button (otp_type COPY_CODE / ONE_TAP /
+  // ZERO_TAP). Meta converts it to a URL button at send time, so the
+  // send builder emits sub_type 'url' with the code as a text parameter.
+  | { type: 'OTP'; text: string; otp_type?: string };
 
 export interface TemplateSampleValues {
   body?: string[];

@@ -129,6 +129,7 @@ export async function POST(request: Request) {
         templateName: typeof template?.name === 'string' ? template.name : null,
         templateLanguage:
           typeof template?.language === 'string' ? template.language : null,
+        requireApprovedTemplate: body.require_approved_template === true,
         templateParams,
         templateMessageParams,
         interactivePayload,

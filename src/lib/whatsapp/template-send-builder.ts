@@ -177,6 +177,10 @@ function buttonNeedsSendParam(
       // gets a real code (either the caller's override or the
       // template's example as a default).
       return true;
+    case 'OTP':
+      // Authentication templates: Meta requires the code in the button
+      // component as well as the body, or the send is rejected.
+      return true;
     case 'QUICK_REPLY':
     case 'PHONE_NUMBER':
       return override !== undefined;
@@ -215,6 +219,24 @@ function buildButtonComponent(
         parameters: [{ type: 'coupon_code', coupon_code: code }],
       };
     }
+    case 'OTP': {
+      // Meta turns the OTP button into a URL button on the approved
+      // template, so it is addressed as sub_type 'url' with the code as
+      // a text parameter (NOT coupon_code — that is the marketing
+      // COPY_CODE button). The caller supplies the code via
+      // buttonParams[index]; buildSendComponents falls back to body[0].
+      if (!override || !override.trim()) {
+        throw new Error(
+          `OTP button #${index + 1} requires the verification code as buttonParams[${index}]`,
+        );
+      }
+      return {
+        type: 'button',
+        sub_type: 'url',
+        index: String(index),
+        parameters: [{ type: 'text', text: override.trim() }],
+      };
+    }
     case 'QUICK_REPLY': {
       // Only included when the caller explicitly overrides the
       // payload (rare — usually QR buttons use their default text).
@@ -248,10 +270,32 @@ export function buildSendComponents(
   if (body) out.push(body);
   if (template.buttons?.length) {
     template.buttons.forEach((btn, i) => {
-      const override = params.buttonParams?.[i];
+      // OTP buttons carry the same code as body {{1}}; fall back to it so
+      // a caller that only supplied body params still sends a valid
+      // authentication template instead of a Meta rejection.
+      const override =
+        params.buttonParams?.[i] ??
+        (btn.type === 'OTP' ? params.body?.[0] : undefined);
       const component = buildButtonComponent(btn, i, override);
       if (component) out.push(component);
     });
+  }
+  // Authentication rows synced before OTP buttons were preserved have no
+  // buttons stored at all. Meta still requires the button component, so
+  // synthesise it from the code (buttonParams[0], else body[0]).
+  if (
+    template.category === 'Authentication' &&
+    !out.some((c) => c.type === 'button')
+  ) {
+    const code = params.buttonParams?.[0] ?? params.body?.[0];
+    if (code && code.trim()) {
+      out.push({
+        type: 'button',
+        sub_type: 'url',
+        index: '0',
+        parameters: [{ type: 'text', text: code.trim() }],
+      });
+    }
   }
   return out;
 }

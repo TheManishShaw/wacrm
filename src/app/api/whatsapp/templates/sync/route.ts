@@ -35,6 +35,7 @@ interface MetaButton {
   text: string
   url?: string
   phone_number?: string
+  otp_type?: string
   example?: string[] | string
 }
 
@@ -111,7 +112,13 @@ function parseButtons(metaButtons: MetaButton[] | undefined): TemplateButton[] {
           example: Array.isArray(b.example) ? b.example[0] ?? '' : b.example ?? '',
         })
         break
-      // OTP, FLOW, etc — out of scope for v1; drop silently.
+      case 'OTP':
+        // Authentication template button. Dropping it (the old behaviour)
+        // left the synced row button-less, so sends omitted the button
+        // component Meta requires and every OTP send was rejected.
+        out.push({ type: 'OTP', text: b.text, otp_type: b.otp_type })
+        break
+      // FLOW, etc — out of scope for v1; drop silently.
     }
   }
   return out

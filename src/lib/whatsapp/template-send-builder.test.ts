@@ -243,6 +243,63 @@ describe('buildSendComponents — buttons', () => {
       .parameters[0].coupon_code).toBe('PERSONAL_CODE');
   });
 
+  it('emits the OTP button as sub_type url with the code as text', () => {
+    const components = buildSendComponents(
+      row({
+        category: 'Authentication',
+        body_text: '{{1}} is your verification code.',
+        buttons: [{ type: 'OTP', text: 'Copy code', otp_type: 'COPY_CODE' }],
+      }),
+      { body: ['123456'], buttonParams: { 0: '123456' } },
+    );
+    expect(components).toEqual([
+      { type: 'body', parameters: [{ type: 'text', text: '123456' }] },
+      {
+        type: 'button',
+        sub_type: 'url',
+        index: '0',
+        parameters: [{ type: 'text', text: '123456' }],
+      },
+    ]);
+  });
+
+  it('falls back to body[0] for the OTP button code', () => {
+    const components = buildSendComponents(
+      row({
+        category: 'Authentication',
+        body_text: '{{1}} is your verification code.',
+        buttons: [{ type: 'OTP', text: 'Copy code', otp_type: 'COPY_CODE' }],
+      }),
+      { body: ['654321'] },
+    );
+    expect(components[1]).toEqual({
+      type: 'button',
+      sub_type: 'url',
+      index: '0',
+      parameters: [{ type: 'text', text: '654321' }],
+    });
+  });
+
+  it('synthesises the OTP button for Authentication rows synced without buttons', () => {
+    const components = buildSendComponents(
+      row({
+        category: 'Authentication',
+        body_text: '{{1}} is your verification code.',
+        buttons: undefined,
+      }),
+      { body: ['123456'], buttonParams: { 0: '123456' } },
+    );
+    expect(components).toEqual([
+      { type: 'body', parameters: [{ type: 'text', text: '123456' }] },
+      {
+        type: 'button',
+        sub_type: 'url',
+        index: '0',
+        parameters: [{ type: 'text', text: '123456' }],
+      },
+    ]);
+  });
+
   it('skips PHONE_NUMBER buttons entirely (no send-time params allowed)', () => {
     const components = buildSendComponents(
       row({

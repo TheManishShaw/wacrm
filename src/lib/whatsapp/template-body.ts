@@ -73,10 +73,9 @@ export interface ResolvedTemplate {
    */
   malformed: boolean;
   /**
-   * The language code to send to Meta: the caller's when they named
-   * one, otherwise the matched row's, otherwise `en_US`. Callers that
-   * pinned `en_US` unconditionally could not send an `en` template at
-   * all — Meta rejects the pair as a missing translation.
+   * The language code to send to Meta: the matched (preferably APPROVED)
+   * row's language. Sending a caller-pinned `en_US` for a template that
+   * only exists as `en` is rejected by Meta as a missing translation.
    */
   language: string;
 }
@@ -106,7 +105,12 @@ export async function resolveTemplateRow(
   // Sorted here rather than with `.order()` so the only query-builder
   // surface this helper depends on is select + eq — the same shape the
   // callers' existing fakes implement.
-  const rows = ((Array.isArray(data) ? data : []) as { language?: string }[])
+  const rows = (
+    (Array.isArray(data) ? data : []) as {
+      language?: string;
+      status?: string;
+    }[]
+  )
     .slice()
     .sort((a, b) => (a.language ?? '').localeCompare(b.language ?? ''));
   const fallbackLanguage = requestedLanguage || 'en_US';
@@ -115,22 +119,32 @@ export async function resolveTemplateRow(
     return { row: null, malformed: false, language: fallbackLanguage };
   }
 
-  const pick = (): { language?: string } | undefined => {
+  // Duplicate rows for one name are real (e.g. an APPROVED 'en' template
+  // beside a REJECTED/PENDING 'en_US' row from an earlier submission).
+  // An exact-language match on a non-approved row must not shadow the
+  // approved translation — Meta would reject the send as a missing
+  // translation (#132001). Prefer APPROVED rows whenever any exist.
+  const approved = rows.filter(
+    (r) => String(r.status ?? '').toUpperCase() === 'APPROVED'
+  );
+  const pool = approved.length > 0 ? approved : rows;
+
+  const pick = (): { language?: string; status?: string } | undefined => {
     if (requestedLanguage) {
       const wanted = requestedLanguage.toLowerCase();
-      const exact = rows.find((r) => r.language?.toLowerCase() === wanted);
+      const exact = pool.find((r) => r.language?.toLowerCase() === wanted);
       if (exact) return exact;
       const wantedBase = baseLanguage(requestedLanguage);
-      return rows.find(
+      return pool.find(
         (r) => r.language && baseLanguage(r.language) === wantedBase
       );
     }
     // No language asked for: prefer the historical default, then the
     // bare form Meta's sync produces, then whatever exists.
     return (
-      rows.find((r) => r.language === 'en_US') ??
-      rows.find((r) => r.language === 'en') ??
-      rows[0]
+      pool.find((r) => r.language === 'en_US') ??
+      pool.find((r) => r.language === 'en') ??
+      pool[0]
     );
   };
 
@@ -146,10 +160,18 @@ export async function resolveTemplateRow(
     return { row: null, malformed: true, language: fallbackLanguage };
   }
 
+  // Send the chosen row's language, not blindly the requested one: when
+  // the caller asked for 'en_US' but the approved template is 'en',
+  // sending 'en_US' is exactly the missing-translation rejection.
+  const exactMatch =
+    requestedLanguage &&
+    chosen.language?.toLowerCase() === requestedLanguage.toLowerCase();
   return {
     row: chosen,
     malformed: false,
-    language: requestedLanguage || chosen.language || 'en_US',
+    language: exactMatch
+      ? requestedLanguage
+      : chosen.language || requestedLanguage || 'en_US',
   };
 }
 
